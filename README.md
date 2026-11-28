@@ -2,11 +2,11 @@
 
 Optic is a native Roblox Studio plugin for investigating slow scripts, connection lifecycle risks, and memory growth. It combines local source scanning with measured Studio-session metrics and Roblox's sampling CPU profiler.
 
-**Version:** 0.1.0 · **Runtime dependencies:** none · **Project data:** stays local
+**Version:** 0.2.0 · **Runtime dependencies:** none · **Project data:** stays local
 
-The refreshed interface uses Builder Sans, larger text, soft charcoal surfaces and lavender accents, with your supplied Optic logo in the header and toolbar. Overview cards reflow from four columns to two in narrow docks. Reports use Roboto Mono. [Visual refresh checks](test-results/visual-refresh-acceptance.json) cover all five tabs at widths from 426 to 800 pixels.
+Version 0.2 brings a minimal interface: a near-black canvas, cards with 1px hairline borders and 10px corners, an underlined tab bar with live counts, segmented toggles for scope/target/format, and lavender used only for primary actions and data. Findings are compact cards that expand for the fix, CPU results are a ranked table with relative-cost meters, and memory categories are a table with change columns. The toolbar stacks into two rows and the metric grid drops from four columns to two in narrow docks.
 
-![Optic running in Roblox Studio](test-results/optic-visual-refresh.png)
+![Optic 0.2 running in Roblox Studio](test-results/optic-minimal-redesign.png)
 
 ## Install in Studio
 
@@ -28,11 +28,11 @@ No HTTP permission is needed. Source reading uses Studio plugin permissions; if 
 
 ## Use Optic
 
-1. **Scan project:** inspect accessible project scripts, excluding Studio's internal CoreGui/CorePackages and plugin trees. Switch **Project** to **Selection** to inspect only selected scripts or containers. Cancel a running scan with the same button.
-2. **Findings:** search by path, rule, or recommendation; cycle severity filters; open a finding at its source line. Each row includes evidence, confidence, explanation, and a suggested improvement.
-3. **CPU:** start a Studio Play test, choose **client** or **server**, and select **Record CPU**. Reproduce the slow workload. Recording stops automatically after 15 seconds, or select **Stop CPU**. Results arrive asynchronously; unavailable contexts show an error. Client capture requires `Players.LocalPlayer` in the plugin's current DataModel; use server capture if that client is unavailable.
+1. **Run scan:** inspect accessible project scripts, excluding Studio's internal CoreGui/CorePackages and plugin trees. Pick **Project** or **Selection** in the toolbar toggle to inspect everything or only selected scripts or containers. Cancel a running scan with the same button.
+2. **Findings:** search by path, rule, or recommendation and filter by **All / Review / Suggestion**. Items to review are listed first. Click a card to expand its explanation, suggested fix, evidence and confidence; **Open ↗** jumps to the source line.
+3. **CPU:** start a Studio Play test, choose **Client** or **Server**, and select **Record CPU** (or **Record 15 s** on the CPU tab). Reproduce the slow workload. Recording stops automatically after 15 seconds, or select **Stop recording**. Click a result row to open its source. Results arrive asynchronously; unavailable contexts show an error. Client capture requires `Players.LocalPlayer` in the plugin's current DataModel; use server capture if that client is unavailable.
 4. **Memory:** select **Set baseline**, exercise the workload, then compare total/category deltas. A positive trend appears only after at least 10 valid observations over 10 seconds.
-5. **Report:** choose JSON or Markdown and **Generate report**. The snapshot is frozen so it stays consistent while you copy. Use **Select text**, then **Ctrl+C**, and paste into a local `.json` or `.md` file. Reports over 24,000 bytes are split into UTF-8-safe pages; concatenate pages in order without inserting characters between them. Format changes reuse the frozen snapshot. Generate again to refresh it.
+5. **Report:** choose JSON or Markdown and **Generate report**. The snapshot is frozen so it stays consistent while you copy. Use **Select all**, then **Ctrl+C**, and paste into a local `.json` or `.md` file. Reports over 24,000 bytes are split into UTF-8-safe pages; concatenate pages in order without inserting characters between them. Format changes reuse the frozen snapshot. Generate again to refresh it.
 
 Closing the panel pauses sampling and cancels unfinished work. Small preferences persist; reports, project sources, findings, memory history and CPU captures are not stored in plugin settings.
 
@@ -63,7 +63,7 @@ CPU replies are checked against the active recording's session timestamps so del
 
 The scanner is a lightweight lexical heuristic, not a complete Luau parser or data-flow analyzer. It ignores comments, quoted/long strings, and whole interpolated string literals (including their embedded expressions). Aliases, wrapper utilities, locally shadowed API names and complex control-flow can cause missed findings or false positives. A nested function in a loop may execute elsewhere; findings explicitly ask for measurement before optimization. No findings means only that these patterns were not detected in the scanned coverage.
 
-Scans yield while traversing the hierarchy, inspect at most 2,000 scripts, skip sources larger than 256 KiB, and retain at most 500 findings. A per-file diagnostic cap also marks partial coverage. Findings show at most 100 filtered rows at a time; reports contain the retained findings. CPU normalization inspects at most 50,000 function entries and retains the top 100; truncation is recorded. Raw profiler JSON is limited to 16 MiB. Metric history retains 120 observations (roughly one minute). API failures are surfaced rather than silently claimed as success.
+Scans run in 8 ms time slices per frame so Studio stays responsive, inspect at most 2,000 scripts, skip sources larger than 256 KiB, and retain at most 500 findings. A per-file diagnostic cap also marks partial coverage. Findings show at most 100 filtered rows at a time; reports contain the retained findings. CPU normalization inspects at most 50,000 function entries and retains the top 100; truncation is recorded. Raw profiler JSON is limited to 16 MiB. Metric history retains 120 observations (roughly one minute). API failures are surfaced rather than silently claimed as success.
 
 ## Build and test
 
@@ -87,7 +87,13 @@ npm.cmd run build:rbxm
 `optic.project.json` packages the same Script root and ModuleScript children as the XML build. Rojo is a build tool only and is not required to use Optic.
 
 ```text
-src/                     Native plugin entry, UI, service adapters and pure core
+src/                     Native plugin entry, service adapters and pure core
+  App, Studio, Capture   Plugin wiring, Studio services, CPU capture lifecycle
+  Lexer, Scanner         Source masking and pattern rules (pure)
+  Metrics, Profile,      Sampling statistics, CPU snapshot normalization,
+  Report, Format         report snapshots and display formatting (pure)
+  Theme, Kit             Design tokens and the shared component kit
+  UI, *Page              Panel shell and one module per tab
 scripts/build.mjs        Deterministic XML model + standalone script builder
 scripts/test.mjs         Real Luau execution and compilation checks
 tests/                   Behavioral and packaging tests

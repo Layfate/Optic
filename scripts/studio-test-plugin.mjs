@@ -16,6 +16,17 @@ const bridge = `
             elseif command == "enabled" then widget.Enabled = argument; return true
             elseif command == "open" then studio:open(studio.findings[1]); return true
             elseif command == "report" then return studio.http:JSONEncode(ui.reportChunks)
+            elseif command == "cpuSample" then
+                -- Synthetic rows for visual checks in Edit, where real capture is unavailable.
+                local rows = {}
+                for index = 1, 8 do
+                    table.insert(rows, {name = if index == 1 then "updateCrowd" else "step" .. index,
+                        path = "ServerScriptService.Simulation.Module" .. index, line = index * 12,
+                        durationMs = 420 / index, percent = 14 / index})
+                end
+                studio.capture.state = {status = "complete", target = "server", rows = rows, functionCount = 64,
+                    durationMs = 15000, excludedPluginFunctions = 3, message = "Measured CPU functions · inclusive sampled time."}
+                changed(); return true
             elseif command == "action" then
                 local allowed = {scope=true, scan=true, baseline=true, report=true, format=true, target=true, capture=true}
                 assert(allowed[argument], "Unsupported acceptance action")

@@ -1,4 +1,5 @@
 --!strict
+local Brand = require(script.Parent.Brand)
 local Report = {}
 local function pick(input, keys)
     local result = {}
@@ -10,7 +11,7 @@ local function pick(input, keys)
     return result
 end
 function Report.snapshot(state)
-    local report = {schemaVersion = 1, product = "Optic — Roblox Performance Profiler", version = "0.1.0",
+    local report = {schemaVersion = 1, product = Brand.Title, version = Brand.Version,
         timestamp = state.timestamp or "Unavailable", context = state.context or "Current Studio session",
         limitations = {
             "Static findings are heuristics, not measured live connection counts or confirmed leaks.",
@@ -51,7 +52,7 @@ local function number(value, suffix)
     return if type(value) == "number" then string.format("%.2f%s", value, suffix or "") else "Unavailable"
 end
 function Report.markdown(report)
-    local lines = {"# Optic — Roblox Performance Profiler", "", "Captured: " .. cell(report.timestamp),
+    local lines = {"# " .. Brand.Title, "", "Captured: " .. cell(report.timestamp),
         "Context: " .. cell(report.context), "", "## Coverage", ""}
     local coverage = report.coverage or {}
     table.insert(lines, string.format("Scope: %s · Scanned: %s · Unreadable: %s · Skipped: %s · Partial: %s",

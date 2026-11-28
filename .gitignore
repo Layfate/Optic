@@ -7,6 +7,7 @@ node_modules/
 !/test-results/studio-acceptance.json
 !/test-results/visual-refresh-acceptance.json
 !/test-results/optic-visual-refresh.png
+!/test-results/optic-minimal-redesign.png
 
 # Local credentials and machine-specific settings.
 .env

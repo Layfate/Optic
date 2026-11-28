@@ -13,10 +13,17 @@ function Scanner.scan(source: string, path: string, limit: number?)
     local pendingLoop, pendingHot = false, false
     local maxFindings = limit or 50
     local function value(index) return if tokens[index] then tokens[index].value else "" end
-    local function active(kind)
-        for _, block in blocks do if block == kind then return true end end
-        return false
+    -- Depth counters make "inside a loop/hot callback" an O(1) check per token.
+    local depth = {loop = 0, hot = 0}
+    local function push(kind)
+        table.insert(blocks, kind)
+        if depth[kind] then depth[kind] += 1 end
     end
+    local function pop()
+        local kind = table.remove(blocks)
+        if kind and depth[kind] then depth[kind] -= 1 end
+    end
+    local function active(kind) return depth[kind] > 0 end
     local function emit(rule, token, severity, title, explanation, recommendation)
         if #findings >= maxFindings then return end
         table.insert(findings, {rule = rule, path = path, line = token.line,
@@ -27,21 +34,21 @@ function Scanner.scan(source: string, path: string, limit: number?)
     for i, token in tokens do
         local word = token.value
         if word == "for" or word == "while" then pendingLoop = true
-        elseif word == "repeat" then table.insert(blocks, "loop")
+        elseif word == "repeat" then push("loop")
         elseif word == "do" then
-            table.insert(blocks, if pendingLoop then "loop" else "block")
+            push(if pendingLoop then "loop" else "block")
             pendingLoop = false
         elseif word == "if" then
             -- Conditional expressions have no closing end and must not enter the block stack.
             local previous = value(i - 1)
             local expression = expressionPrefix[previous] or ((previous == "then" or previous == "else") and conditionalDepths[#blocks])
-            if expression then conditionalDepths[#blocks] = true else table.insert(blocks, "block") end
+            if expression then conditionalDepths[#blocks] = true else push("block") end
         elseif word == "function" then
-            table.insert(blocks, if pendingHot then "hot" else "function")
+            push(if pendingHot then "hot" else "function")
             pendingHot = false
         elseif word == "end" or word == "until" then
             conditionalDepths[#blocks] = nil
-            table.remove(blocks)
+            pop()
         end
 
         if word == "Connect" and value(i - 1) == ":" and value(i + 1) == "(" then

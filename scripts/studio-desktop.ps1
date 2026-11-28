@@ -54,7 +54,7 @@ $windows = [OpticStudioWindow]::Windows($studioProcess.Id)
 if ($Action -eq 'Windows') { $windows | ConvertTo-Json -Depth 3; exit }
 $handle = $studioProcess.MainWindowHandle
 if ($OpticWindow) {
-    $opticHost = $windows | Where-Object { $_.Title -eq 'RobloxStudio' -and $_.Visible -and $_.Width -ge 480 -and $_.Width -le 1000 -and $_.Height -ge 440 } | Select-Object -First 1
+    $opticHost = $windows | Where-Object { $_.Title -eq 'RobloxStudio' -and $_.Visible -and $_.Width -ge 400 -and $_.Width -le 1000 -and $_.Height -ge 440 } | Select-Object -First 1
     if (-not $opticHost) { throw 'A floating Optic panel was not found.' }
     $handle = [IntPtr]::new($opticHost.Handle)
 }

@@ -43,32 +43,56 @@ skipQuoted = function(source: string, index: number, depth: number): number
     return #source + 1
 end
 
+-- Copies plain runs in one piece and only stops at characters that can open
+-- a comment or literal. Masked regions keep their newlines so lines stay exact.
 function Lexer.mask(source: string): string
-    local pieces = {}
+    local pieces, count = {}, 0
     local index, size = 1, #source
+    local function push(piece: string)
+        count += 1
+        pieces[count] = piece
+    end
     local function blank(first: number, last: number)
-        table.insert(pieces, (string.gsub(string.sub(source, first, last), "[^\n]", " ")))
+        push((string.gsub(string.sub(source, first, last), "[^\n]", " ")))
     end
     while index <= size do
-        local ch = string.sub(source, index, index)
-        local comment = string.sub(source, index, index + 1) == "--"
-        local start = if comment then index + 2 else index
-        local longEnd = skipLong(source, start)
-        if longEnd then
-            blank(index, longEnd - 1)
-            index = longEnd
-        elseif comment then
-            local finish = (string.find(source, "\n", index, true) or (size + 1)) - 1
-            blank(index, finish)
-            index = finish + 1
-        elseif ch == '"' or ch == "'" or ch == "`" then
+        local special = string.find(source, "[%-%[\"'`]", index)
+        if not special then
+            push(string.sub(source, index))
+            break
+        end
+        if special > index then push(string.sub(source, index, special - 1)) end
+        index = special
+        local byte = string.byte(source, index)
+        if byte == 45 then -- "-"
+            if string.byte(source, index + 1) == 45 then
+                local longEnd = skipLong(source, index + 2)
+                if longEnd then
+                    blank(index, longEnd - 1)
+                    index = longEnd
+                else
+                    local finish = (string.find(source, "\n", index, true) or (size + 1)) - 1
+                    blank(index, finish)
+                    index = finish + 1
+                end
+            else
+                push("-")
+                index += 1
+            end
+        elseif byte == 91 then -- "["
+            local longEnd = skipLong(source, index)
+            if longEnd then
+                blank(index, longEnd - 1)
+                index = longEnd
+            else
+                push("[")
+                index += 1
+            end
+        else
             -- Mask whole interpolations, including expressions and nested literals.
             local finish = skipQuoted(source, index, 0)
             blank(index, math.min(size, finish - 1))
             index = finish
-        else
-            table.insert(pieces, ch)
-            index += 1
         end
     end
     return table.concat(pieces)
@@ -76,21 +100,21 @@ end
 
 function Lexer.tokens(source: string)
     local masked = Lexer.mask(source)
-    local tokens = {}
+    local tokens, count = {}, 0
     local index, line = 1, 1
-    while index <= #masked do
-        local ch = string.sub(masked, index, index)
-        if ch == "\n" then line += 1; index += 1
-        elseif string.match(ch, "%s") then index += 1
-        elseif string.match(ch, "[%a_]") then
-            local finish = index + 1
-            while finish <= #masked and string.match(string.sub(masked, finish, finish), "[%w_]") do finish += 1 end
-            local value = string.sub(masked, index, finish - 1)
-            table.insert(tokens, {value = value, line = line})
-            index += #value
+    while true do
+        -- Skip horizontal whitespace in one search; newlines stop it to count lines.
+        local start = string.find(masked, "[^ \t\r\v\f]", index)
+        if not start then break end
+        if string.byte(masked, start) == 10 then
+            line += 1
+            index = start + 1
         else
-            table.insert(tokens, {value = ch, line = line})
-            index += 1
+            local _, finish = string.find(masked, "^[%a_][%w_]*", start)
+            finish = finish or start
+            count += 1
+            tokens[count] = {value = string.sub(masked, start, finish), line = line}
+            index = finish + 1
         end
     end
     return tokens

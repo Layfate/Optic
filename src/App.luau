@@ -15,13 +15,13 @@ function App.start(plugin)
     local format = setting("Format", "json", {json = true, markdown = true})
     local function save(name, value) pcall(function() plugin:SetSetting("Optic." .. name, value) end) end
     local toolbar = plugin:CreateToolbar("Optic")
-    local toggle = toolbar:CreateButton("Optic.Toggle", "Open Optic — Roblox Performance Profiler", Brand.Logo, "Optic")
+    local toggle = toolbar:CreateButton("Optic.Toggle", "Open " .. Brand.Title, Brand.Logo, Brand.Name)
     toggle.ClickableWhenViewportHidden = true
     -- A floating first launch avoids Studio squeezing a new right dock below Explorer.
     local info = DockWidgetPluginGuiInfo.new(Enum.InitialDockState.Float, false, false, 800, 740, 480, 440)
     local ok, widget = pcall(function() return plugin:CreateDockWidgetPluginGuiAsync("Optic.Profiler.v2", info) end)
     if not ok then widget = plugin:CreateDockWidgetPluginGui("Optic.Profiler.v2", info) end
-    widget.Title = "Optic — Roblox Performance Profiler"
+    widget.Title = Brand.Title
     local alive, ui, studio = true, nil, nil
     local queued = false
     local function state()
@@ -41,14 +41,24 @@ function App.start(plugin)
     end
     studio = Studio.new(changed)
     local reportSnapshot
+    local function reportText()
+        return if format == "json" then studio.http:JSONEncode(reportSnapshot) else Report.markdown(reportSnapshot)
+    end
+    -- Choice actions take the selected value; called without one they toggle.
+    local function choose(current, value, first, second)
+        if value == first or value == second then return value end
+        return if current == first then second else first
+    end
     ui = UI.new(widget, {
-        scope = function() scope = if scope == "project" then "selection" else "project"; save("Scope", scope); changed() end,
+        scope = function(value)
+            scope = choose(scope, value, "project", "selection"); save("Scope", scope); changed()
+        end,
         scan = function() if studio.scanning then studio:cancelScan() else studio:scan(scope) end end,
-        target = function()
+        target = function(value)
             if studio.capture.state.status == "recording" or studio.capture.state.status == "waiting" then
                 studio.notice = "Finish the current CPU capture before changing its target."; changed(); return
             end
-            target = if target == "client" then "server" else "client"; save("Target", target); changed()
+            target = choose(target, value, "client", "server"); save("Target", target); changed()
         end,
         capture = function()
             if studio.capture.state.status == "recording" then studio.capture:stop()
@@ -60,16 +70,16 @@ function App.start(plugin)
             changed()
         end,
         open = function(finding) studio:open(finding) end,
-        format = function()
-            format = if format == "json" then "markdown" else "json"; save("Format", format)
-            if reportSnapshot then
-                ui:setReport(if format == "json" then studio.http:JSONEncode(reportSnapshot) else Report.markdown(reportSnapshot))
-            end
+        format = function(value)
+            local nextFormat = choose(format, value, "json", "markdown")
+            if nextFormat == format then return end
+            format = nextFormat; save("Format", format)
+            if reportSnapshot then ui:setReport(reportText()) end
             changed()
         end,
         report = function()
             reportSnapshot = Report.snapshot(state())
-            ui:setReport(if format == "json" then studio.http:JSONEncode(reportSnapshot) else Report.markdown(reportSnapshot))
+            ui:setReport(reportText())
             studio.notice = "Report frozen. Copy pages in order into a local file; use Generate to refresh it."; changed()
         end,
     })

@@ -1,6 +1,6 @@
 {
   "name": "optic-roblox-profiler",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "description": "Optic — Roblox Performance Profiler for Roblox Studio",
   "type": "module",
@@ -8,7 +8,8 @@
     "build": "node scripts/build.mjs",
     "build:rbxm": "rojo build optic.project.json --output dist/Optic.rbxm",
     "test": "node scripts/test.mjs && node --test tests/*.test.mjs",
-    "test:luau": "node scripts/test.mjs"
+    "test:luau": "node scripts/test.mjs",
+    "bench": "node scripts/bench.mjs"
   },
   "devDependencies": { "luau-web": "1.5.1" }
 }

@@ -10,6 +10,13 @@ local function safeNumber(callback)
     return if ok and type(result) == "number" and result >= 0 and result == result and result < math.huge then result else nil
 end
 local limits = {scripts = 2000, source = 256 * 1024, findings = 500}
+-- Scan work per frame; keeps Studio responsive regardless of script size.
+local SCAN_BUDGET_SECONDS = 0.008
+local memoryTags = {}
+for _, name in {"LuaHeap", "Script", "Signals", "Instances", "GraphicsTexture", "PhysicsCollision"} do
+    local ok, tag = pcall(function() return (Enum.DeveloperMemoryTag :: any)[name] end)
+    if ok and tag then memoryTags[name] = tag end
+end
 local internalRoots = {CoreGui = true, CorePackages = true, PluginDebugService = true,
     RobloxPluginGuiService = true, PluginGuiService = true}
 
@@ -73,8 +80,8 @@ function Studio:sample()
     local categories = {}
     local trackingOk, tracking = pcall(function() return self.stats.MemoryTrackingEnabled end)
     if trackingOk and tracking then
-        for _, name in {"LuaHeap", "Script", "Signals", "Instances", "GraphicsTexture", "PhysicsCollision"} do
-            local value = safeNumber(function() return self.stats:GetMemoryUsageMbForTag(Enum.DeveloperMemoryTag[name]) end)
+        for name, tag in memoryTags do
+            local value = safeNumber(function() return self.stats:GetMemoryUsageMbForTag(tag) end)
             if value then categories[name] = value end
         end
     end
@@ -114,11 +121,12 @@ function Studio:scan(scope)
     self.notice = "Scanning source locally…"; self.changed()
     task.spawn(function()
         -- Incremental traversal avoids materializing all descendants for a large place.
-        local stack, seen, visited = table.clone(roots), {}, 0
+        local stack, seen = table.clone(roots), {}
+        local sliceStart = os.clock()
         while #stack > 0 and self.alive and self.scanId == scanId do
             local instance = table.remove(stack)
             if seen[instance] then continue end
-            seen[instance] = true; visited += 1
+            seen[instance] = true
             local childrenOk, children = pcall(function() return instance:GetChildren() end)
             if childrenOk then
                 for _, child in children do table.insert(stack, child) end
@@ -146,9 +154,10 @@ function Studio:scan(scope)
                     if #self.findings >= limits.findings then coverage.truncated = true; break end
                 end
             end
-            if visited % 20 == 0 then
+            if os.clock() - sliceStart >= SCAN_BUDGET_SECONDS then
                 self.notice = string.format("Scanning… %d scripts checked · %d findings", coverage.scanned, #self.findings)
                 self.changed(); task.wait()
+                sliceStart = os.clock()
             end
         end
         if not self.alive or self.scanId ~= scanId then return end
